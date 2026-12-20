@@ -1,11 +1,12 @@
 ## 项目概述
-「纸片人男友」（paper-boyfriend）AI 虚拟男友 Web 应用：首页选择角色 → 登录/注册（BetterAuth 邮箱密码，可选）→ 进入聊天（火山方舟 LLM 对话，带角色人设与用户记忆）→ 可让角色生成生活照（Seedream 图生图，以头像基准图锚定人物一致性）→ 消息与记忆按登录用户隔离存入 Neon Postgres。无需强注册，未登录可浏览，聊天需登录。
+「纸片人男友」（paper-boyfriend）AI 虚拟男友 Web 应用：首页选择角色 → 登录/注册（BetterAuth 邮箱密码 + Cloudflare Turnstile 人机验证，可选）→ 进入聊天（火山方舟 LLM 对话，带角色人设与用户记忆）→ 可让角色生成生活照（Seedream 图生图，以头像基准图锚定人物一致性）→ 消息与记忆按登录用户隔离存入 Neon Postgres。无需强注册，未登录可浏览，聊天需登录。
 
 ## 技术栈
 - Next.js 14.2（App Router、SSR + API Routes）、React 18、TypeScript 5.5、Tailwind CSS 3
 - 包管理器：pnpm（强制）；锁文件 pnpm-lock.yaml
 - 数据库：Neon Postgres（`@neondatabase/serverless` Pool 用于业务数据；`pg` Pool 用于 BetterAuth）
-- 认证：BetterAuth（`better-auth@1.7+`，邮箱密码登录，服务端 `src/lib/auth.ts` / 客户端 `src/lib/auth-client.ts`）
+- 认证：BetterAuth（`better-auth@1.7+`，邮箱密码登录，`captcha` 插件接 Cloudflare Turnstile；服务端 `src/lib/auth.ts` / 客户端 `src/lib/auth-client.ts`）
+- 人机验证：`@marsidev/react-turnstile`（前端渲染，token 经 `x-captcha-response` header 提交）
 - 外部 AI：火山方舟 Ark（LLM chat/completions、Seedream 图像、TTS）
 
 ## 目录结构
@@ -33,6 +34,8 @@
 - `ARK_API_KEY`：火山方舟 API Key（LLM 与图像共用；TTS 需单独的 Agent Plan Key `ARK_TTS_API_KEY`）
 - `ARK_LLM_MODEL` / `ARK_IMAGE_MODEL`：默认 doubao-seed-2-1-pro-260915 / doubao-seedream-5-0-pro
 - 可选：`ARK_BASE_URL`（默认 https://ark.cn-beijing.volces.com/api/v3）
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY`：Turnstile Site Key（前端渲染验证码；配了才显示）
+- `TURNSTILE_SECRET_KEY`：Turnstile Secret Key（服务端验证；配了才启用 captcha 插件，未配则人机验证整体停用、登录注册不受影响）
 
 ## 数据库建表清单（Neon 首次部署必做）
 1. 执行 `better-auth_migrations/2026-12-20T02-25-56.953Z.sql`（user/session/account/verification 4 表 + 索引）
@@ -48,4 +51,5 @@
 - `/api/messages` 401：未登录（无 BetterAuth cookie）；首次使用先登录/注册
 - `/api/chat`、`/api/image` 500：`ARK_API_KEY` 未配置或 Key 无效；超时为方舟侧限流
 - 登录请求被拒绝/CSRF 报错：`BETTER_AUTH_URL` 未配置或与实际访问域名不一致（trustedOrigins 只含 localhost:3000 与 BETTER_AUTH_URL）
+- 登录/注册报"请先完成人机验证"或验证失败：`NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 配置不全或 Site/Secret 不匹配（同一 Turnstile 站点）；未配 key 时功能自动停用属正常降级
 - 图片 URL 仅方舟侧 24h 有效，代码已落盘 `public/generated` 持久化（目录 git 忽略）
