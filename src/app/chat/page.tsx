@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { characters, getCharacter, type Character } from "@/lib/characters";
+import { authClient } from "@/lib/auth-client";
 import VoiceBubble from "@/components/VoiceBubble";
 import Avatar from "@/components/Avatar";
 
@@ -13,8 +14,6 @@ interface Message {
   imageUrl?: string;
   imageLoading?: boolean;
 }
-
-const UID_KEY = "paper_boyfriend_uid";
 
 // 随机发照片的概率（每轮 1/8）
 const IMAGE_TRIGGER_RATE = 0.12;
@@ -43,28 +42,34 @@ export default function ChatPage() {
 }
 
 function ChatContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const characterId = searchParams.get("character") || characters[0].id;
   const character: Character =
     getCharacter(characterId) || characters[0];
 
+  const { data: session, isPending } = authClient.useSession();
+  const user = session?.user;
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [userMemory, setUserMemory] = useState("");
-  const [userId, setUserId] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // 初始化匿名用户标识（仅存标识，聊天数据在数据库）
+  // 未登录跳转登录页（保留当前路径作为回跳地址）
   useEffect(() => {
-    let uid = localStorage.getItem(UID_KEY);
-    if (!uid) {
-      uid = crypto.randomUUID();
-      localStorage.setItem(UID_KEY, uid);
+    if (!isPending && !user) {
+      const redirect =
+        (typeof window !== "undefined"
+          ? window.location.pathname + window.location.search
+          : "") || "/chat";
+      router.replace(`/login?redirect=${encodeURIComponent(redirect)}`);
     }
-    setUserId(uid);
-  }, []);
+  }, [isPending, user, router]);
+
+  const userId = user?.id ?? "";
 
   // 从数据库加载历史消息与记忆
   useEffect(() => {
@@ -283,6 +288,14 @@ function ChatContent() {
       ? { rate: 0.9, pitch: 0.8 }
       : { rate: 0.95, pitch: 0.9 };
 
+  if (isPending || !user) {
+    return (
+      <div className="h-screen flex items-center justify-center text-gray-400 bg-wechat-bg">
+        加载中...
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen flex flex-col bg-wechat-bg max-w-md mx-auto">
       {/* 顶部导航栏 */}
@@ -310,6 +323,15 @@ function ChatContent() {
           <div className="font-medium text-gray-800">{character.name}</div>
           <div className="text-xs text-gray-500">{character.tagline}</div>
         </div>
+        <button
+          onClick={async () => {
+            await authClient.signOut();
+            router.push("/");
+          }}
+          className="text-xs text-gray-500 px-2 py-1"
+        >
+          退出
+        </button>
       </div>
 
       {/* 消息列表 */}
