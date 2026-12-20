@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@marsidev/react-turnstile": "^1.7.0",
     "@neondatabase/serverless": "^1.2.2",
     "better-auth": "^1.7.30",
     "next": "14.2.5",

@@ -1,7 +1,8 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { authClient } from "@/lib/auth-client";
 
 export default function LoginPage() {
@@ -27,21 +28,38 @@ function LoginForm() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // 配了 NEXT_PUBLIC_TURNSTILE_SITE_KEY 才渲染人机验证
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileRef = useRef<TurnstileInstance | undefined>(undefined);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    // 启用人机验证时，没拿到 token 不允许提交
+    if (siteKey && !turnstileToken) {
+      setError("请先完成人机验证");
+      return;
+    }
     setLoading(true);
     try {
+      const fetchOptions = turnstileToken
+        ? { headers: { "x-captcha-response": turnstileToken } }
+        : undefined;
       if (mode === "register") {
         const res = await authClient.signUp.email({
           email,
           password,
           name: name || email.split("@")[0],
+          fetchOptions,
         });
         if (res.error) throw new Error(res.error.message || "注册失败");
       } else {
-        const res = await authClient.signIn.email({ email, password });
+        const res = await authClient.signIn.email({
+          email,
+          password,
+          fetchOptions,
+        });
         if (res.error) throw new Error(res.error.message || "登录失败");
       }
       const redirect = searchParams.get("redirect") || "/";
@@ -51,6 +69,9 @@ function LoginForm() {
       setError(err instanceof Error ? err.message : "操作失败");
     } finally {
       setLoading(false);
+      // token 一次性，用完重置
+      turnstileRef.current?.reset();
+      setTurnstileToken("");
     }
   };
 
@@ -92,6 +113,19 @@ function LoginForm() {
             className="w-full bg-gray-50 rounded-lg px-3 py-2.5 text-sm outline-none border border-transparent focus:border-pink-300"
           />
 
+          {siteKey && (
+            <div className="flex justify-center">
+              <Turnstile
+                ref={turnstileRef}
+                siteKey={siteKey}
+                onSuccess={(token) => setTurnstileToken(token)}
+                onExpire={() => setTurnstileToken("")}
+                onError={() => setTurnstileToken("")}
+                options={{ theme: "light", language: "zh-CN" }}
+              />
+            </div>
+          )}
+
           {error && (
             <p className="text-red-500 text-xs text-center">{error}</p>
           )}
@@ -111,6 +145,8 @@ function LoginForm() {
             onClick={() => {
               setMode(mode === "login" ? "register" : "login");
               setError("");
+              turnstileRef.current?.reset();
+              setTurnstileToken("");
             }}
             className="text-pink-500 font-medium ml-1"
           >
