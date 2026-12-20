@@ -3,10 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { characters } from "@/lib/characters";
+import { authClient } from "@/lib/auth-client";
 import Avatar from "@/components/Avatar";
 
 export default function HomePage() {
   const router = useRouter();
+  const { data: session } = authClient.useSession();
+  const user = session?.user;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const handleSelect = (id: string) => {
@@ -17,6 +20,31 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-pink-50 to-purple-50 flex flex-col items-center px-4 py-8">
       <div className="w-full max-w-md">
+        {/* 登录状态 */}
+        <div className="flex justify-end mb-3">
+          {user ? (
+            <div className="flex items-center gap-2 text-xs text-gray-500">
+              <span>{user.email}</span>
+              <button
+                onClick={async () => {
+                  await authClient.signOut();
+                  router.refresh();
+                }}
+                className="text-pink-500"
+              >
+                退出
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => router.push("/login")}
+              className="text-xs text-pink-500 font-medium"
+            >
+              登录 / 注册
+            </button>
+          )}
+        </div>
+
         {/* 标题 */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-800 mb-2">
@@ -72,7 +100,7 @@ export default function HomePage() {
 
         {/* 底部提示 */}
         <p className="text-center text-xs text-gray-400 mt-8">
-          免费使用 · 无需注册 · 聊天记录仅存本地
+          登录后聊天记录多设备同步
         </p>
       </div>
     </div>

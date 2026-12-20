@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addMessage, listMessages, getMemory, saveMemory } from "@/lib/db";
+import { auth } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-// 拉取某用户与某角色的聊天记录 + 记忆
+// 从 BetterAuth 会话取当前登录用户 id，不信任前端传值
+async function getSessionUserId(req: NextRequest): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  return session?.user?.id ?? null;
+}
+
+// 拉取当前用户与某角色的聊天记录 + 记忆
 export async function GET(req: NextRequest) {
-  const userId = req.nextUrl.searchParams.get("userId");
+  const userId = await getSessionUserId(req);
   const characterId = req.nextUrl.searchParams.get("characterId");
-  if (!userId || !characterId) {
-    return NextResponse.json({ error: "缺少 userId 或 characterId" }, { status: 400 });
+  if (!userId) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 });
+  }
+  if (!characterId) {
+    return NextResponse.json({ error: "缺少 characterId" }, { status: 400 });
   }
 
   try {
@@ -25,10 +35,14 @@ export async function GET(req: NextRequest) {
 
 // kind=message 写消息；kind=memory 覆盖记忆
 export async function POST(req: NextRequest) {
+  const userId = await getSessionUserId(req);
+  if (!userId) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 });
+  }
+
   try {
     const body = await req.json();
-    const { userId, characterId, kind } = body as {
-      userId?: string;
+    const { characterId, kind } = body as {
       characterId?: string;
       kind?: "message" | "memory";
       role?: "user" | "assistant";
@@ -37,8 +51,8 @@ export async function POST(req: NextRequest) {
       memory?: string;
     };
 
-    if (!userId || !characterId) {
-      return NextResponse.json({ error: "缺少 userId 或 characterId" }, { status: 400 });
+    if (!characterId) {
+      return NextResponse.json({ error: "缺少 characterId" }, { status: 400 });
     }
 
     if (kind === "memory") {
