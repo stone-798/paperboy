@@ -25,7 +25,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false, // 暂不强制邮箱验证
-    minPasswordLength: 6,
+    minPasswordLength: 8,
   },
   baseURL: process.env.BETTER_AUTH_URL,
   trustedOrigins: [
