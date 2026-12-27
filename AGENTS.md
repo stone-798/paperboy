@@ -52,5 +52,5 @@
 - `/api/chat`、`/api/image` 500：`ARK_API_KEY` 未配置或 Key 无效；超时为方舟侧限流
 - 登录请求被拒绝/CSRF 报错：`BETTER_AUTH_URL` 未配置或与实际访问域名不一致（trustedOrigins 只含 localhost:3000 与 BETTER_AUTH_URL）
 - 登录/注册报"请先完成人机验证"或验证失败：`NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 配置不全或 Site/Secret 不匹配（同一 Turnstile 站点）；未配 key 时功能自动停用属正常降级
-- 部署后登录页不显示验证码 / 或验证码 400：`NEXT_PUBLIC_TURNSTILE_SITE_KEY` 是 Next.js **构建期内联**变量（客户端代码在 build 时读取），必须确保部署平台在 **build 阶段**就注入该变量，运行期才注入不生效
+- 部署后登录页不显示验证码：`/login` 已改为动态渲染（`force-dynamic`），由 Server Component 在**运行期**读取 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 传给客户端组件，不依赖 build 阶段内联；若仍不显示，确认部署平台生产环境已配置该变量并已重新部署，且 Cloudflare Turnstile 站点的域名白名单包含当前访问域名
 - 图片 URL 仅方舟侧 24h 有效，代码已落盘 `public/generated` 持久化（目录 git 忽略）
