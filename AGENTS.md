@@ -36,6 +36,13 @@
 - 可选：`ARK_BASE_URL`（默认 https://ark.cn-beijing.volces.com/api/v3）
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`：Turnstile Site Key（前端渲染验证码；配了才显示）
 - `TURNSTILE_SECRET_KEY`：Turnstile Secret Key（服务端验证；配了才启用 captcha 插件，未配则人机验证整体停用、登录注册不受影响）
+- `CRON_SECRET`：定时情话端点鉴权密钥（缺失则 `/api/cron/love-note` 恒返回 401）
+
+## 定时任务（每日情话）
+- 端点：`GET|POST /api/cron/love-note`，鉴权用 `Authorization: Bearer <CRON_SECRET>` 或 `?token=<CRON_SECRET>`；未配置 `CRON_SECRET` 时一律 401
+- 触发：外部 cron（如 cron-job.org）每日 **16:00 Asia/Shanghai**（即 08:00 UTC）调用一次；扣子工程本身无定时能力，必须外部触发
+- 逻辑：取每个用户「最近一条 role=user 消息」对应的角色 → 当天该 user+character 已有 assistant 消息则跳过（幂等 + 当天已聊过不打扰）→ LLM 生成情话（失败回退 `src/lib/love-notes.ts` 模板）→ 写入 messages（role=assistant）
+- 演算：加 `?dry=1` 只统计不写库，用于上线前验证
 
 ## 数据库建表清单（Neon 首次部署必做）
 1. 执行 `better-auth_migrations/2026-12-20T02-25-56.953Z.sql`（user/session/account/verification 4 表 + 索引）
@@ -54,3 +61,4 @@
 - 登录/注册报"请先完成人机验证"或验证失败：`NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 配置不全或 Site/Secret 不匹配（同一 Turnstile 站点）；未配 key 时功能自动停用属正常降级
 - 部署后登录页不显示验证码：`/login` 已改为动态渲染（`force-dynamic`），由 Server Component 在**运行期**读取 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 传给客户端组件，不依赖 build 阶段内联；若仍不显示，确认部署平台生产环境已配置该变量并已重新部署，且 Cloudflare Turnstile 站点的域名白名单包含当前访问域名
 - 图片 URL 仅方舟侧 24h 有效，代码已落盘 `public/generated` 持久化（目录 git 忽略）
+- 每日情话没收到：先看 `/api/cron/love-note` 是否 401（`CRON_SECRET` 未配或 cron 未带 token）；再看返回的 `skipped` 是否因为该用户当天已聊过；16 点未触发则检查外部 cron 时区是否设为 Asia/Shanghai

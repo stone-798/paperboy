@@ -101,3 +101,46 @@ export async function saveMemory(
     [userId, characterId, memory.slice(-500), Date.now()]
   );
 }
+
+export interface LoveNoteTarget {
+  userId: string;
+  characterId: string;
+}
+
+/**
+ * 定时情话的发送目标：每个用户「最近一次主动发消息」的那个角色。
+ * 只统计 role='user'，避免把定时任务自己写的消息算成互动。
+ */
+export async function listLoveNoteTargets(): Promise<LoveNoteTarget[]> {
+  const { rows } = await pool.query(
+    `SELECT DISTINCT ON (user_id) user_id, character_id
+     FROM (
+       SELECT user_id, character_id, MAX(created_at) AS last_at
+       FROM messages
+       WHERE role = 'user'
+       GROUP BY user_id, character_id
+     ) agg
+     ORDER BY user_id, last_at DESC`
+  );
+  return rows.map((r) => ({
+    userId: r.user_id as string,
+    characterId: r.character_id as string,
+  }));
+}
+
+/** 指定毫秒区间内是否已有助手消息，用于定时任务幂等与「当天已互动就不打扰」 */
+export async function hasAssistantMessageBetween(
+  userId: string,
+  characterId: string,
+  startMs: number,
+  endMs: number
+): Promise<boolean> {
+  const { rows } = await pool.query(
+    `SELECT 1 FROM messages
+     WHERE user_id = $1 AND character_id = $2 AND role = 'assistant'
+       AND created_at >= $3 AND created_at < $4
+     LIMIT 1`,
+    [userId, characterId, startMs, endMs]
+  );
+  return rows.length > 0;
+}
